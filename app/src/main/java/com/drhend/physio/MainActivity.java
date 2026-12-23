@@ -43,7 +43,7 @@ public class MainActivity extends AppCompatActivity {
         locked = prefs.getBoolean("lock", false);
         secure(locked);
         web = new WebView(this);
-        web.setBackgroundColor(Color.parseColor("#111111"));
+        web.setBackgroundColor(Color.parseColor("#F4F9F9"));
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -145,29 +145,29 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private int dialogStyle() {
-        return prefs.getBoolean("light", false) ? android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
+        return prefs.getBoolean("light", true) ? android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
                 : android.R.style.Theme_DeviceDefault_Dialog_Alert;
     }
 
     @SuppressWarnings("deprecation")
     private void applyColors() {
-        boolean light = prefs.getBoolean("light", false);
-        getWindow().setStatusBarColor(color("head", "#111111"));
+        boolean light = prefs.getBoolean("light", true);
+        getWindow().setStatusBarColor(color("head", "#FFFFFF"));
         // أندرويد 7 مبيدعمش أيقونات غامقة في الشريط السفلي
-        getWindow().setNavigationBarColor(android.os.Build.VERSION.SDK_INT >= 26 ? color("card", "#1C1C1C") : Color.BLACK);
+        getWindow().setNavigationBarColor(android.os.Build.VERSION.SDK_INT >= 26 ? color("card", "#FFFFFF") : Color.BLACK);
         getWindow().getDecorView().setSystemUiVisibility(light
                 ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
-        web.setBackgroundColor(color("bg", "#111111"));
-        lock.setBackgroundColor(color("bg", "#111111"));
-        open.setBackgroundColor(color("accent", "#F5B400"));
-        open.setTextColor(color("onAccent", "#111111"));
+        web.setBackgroundColor(color("bg", "#F4F9F9"));
+        lock.setBackgroundColor(color("bg", "#F4F9F9"));
+        open.setBackgroundColor(color("accent", "#2E8C90"));
+        open.setTextColor(color("onAccent", "#FFFFFF"));
     }
 
     private void buildLock() {
         lock = new LinearLayout(this);
         lock.setOrientation(LinearLayout.VERTICAL);
         lock.setGravity(Gravity.CENTER);
-        lock.setBackgroundColor(Color.parseColor("#111111"));
+        lock.setBackgroundColor(Color.parseColor("#F4F9F9"));
         lock.setClickable(true);
         int pad = (int) (24 * getResources().getDisplayMetrics().density);
         lock.setPadding(pad, pad, pad, pad);
@@ -181,7 +181,7 @@ public class MainActivity extends AppCompatActivity {
         lock.addView(reason);
         open = new Button(this);
         open.setText("افتح القفل");
-        open.setTextColor(Color.parseColor("#111111"));
+        open.setTextColor(Color.parseColor("#F4F9F9"));
         open.setBackgroundColor(Color.parseColor("#F5B400"));
         open.setOnClickListener(v -> authenticate());
         lock.addView(open, new LinearLayout.LayoutParams(pad * 8, pad * 2));

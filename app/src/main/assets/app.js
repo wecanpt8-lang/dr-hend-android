@@ -31,10 +31,9 @@ function calc(p) {
   const bmr = 10 * w + 6.25 * h - 5 * age + (male ? 5 : -161);
   const tdee = bmr * ({ 'قليل': 1.2, 'خفيف': 1.375, 'متوسط': 1.55, 'عالي': 1.725 }[p.activity] || 1.2);
   const goal = Math.max(male ? 1500 : 1200, tdee + ({ 'تخسيس': -500, 'زيادة وزن': 300 }[p.aim] || 0)), r = Math.round;
-  return `<dl><dt>مؤشر كتلة الجسم</dt><dd>${bmi.toFixed(1)} (${bmi < 18.5 ? 'نحافة' : bmi < 25 ? 'طبيعي' : bmi < 30 ? 'وزن زائد' : 'سمنة'})</dd>
-    <dt>الحرق الأساسي / اليومي</dt><dd>${r(bmr)} / ${r(tdee)} سعر</dd><dt>السعرات المقترحة</dt><dd><b>${r(goal)} سعر</b></dd>
-    <dt>بروتين / كارب / دهون (25/45/30%)</dt><dd>${r(goal * .25 / 4)} / ${r(goal * .45 / 4)} / ${r(goal * .3 / 9)} جم</dd><dt>مية تقريبًا</dt><dd>${(w * .033).toFixed(1)} لتر</dd>
-    <dt>تقدير مبدئي: راجعيه حسب الحالة، خصوصًا الحمل والرضاعة والكلى والسكر.</dt></dl>`;
+  return `<div class="grid">${stat('📏', 'كتلة الجسم: ' + (bmi < 18.5 ? 'نحافة' : bmi < 25 ? 'طبيعي' : bmi < 30 ? 'وزن زائد' : 'سمنة'), bmi.toFixed(1))}${stat('🎯', 'السعرات المقترحة', r(goal))}
+    ${stat('💤', 'الحرق الأساسي', r(bmr))}${stat('🔥', 'الحرق اليومي', r(tdee))}${stat('🍗', 'بروتين (جم)', r(goal * .25 / 4))}${stat('🍞', 'كارب (جم)', r(goal * .45 / 4))}${stat('🥑', 'دهون (جم)', r(goal * .3 / 9))}${stat('💧', 'مية (لتر)', (w * .033).toFixed(1))}</div>
+    <p><small>تقدير مبدئي: راجعيه حسب الحالة، خصوصًا الحمل والرضاعة والكلى والسكر.</small></p>`;
 }
 const MEALS = () => FORMS.n[1].slice(2);
 function planText(n) { return MEALS().filter(([k]) => n[k]).map(([k, label]) => `*${label.split(' (')[0]}*\n` + String(n[k]).split('\n').filter(Boolean).map((x, i) => `${i + 1}) ${x}`).join('\n')).join('\n\n'); }
@@ -81,10 +80,26 @@ const pLink = p => link('#file/' + encodeURIComponent(p.id), `<b>${esc(p.name)}<
 const apptList = list => list.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).map(a => { const p = patient(a.pid); return p ? `<li><span><b>${esc(p.name)}</b> <small>${esc(a.date)} ${esc(a.time)} ${esc(a.note)}</small></span><button data-open="${esc(p.id)}">الملف</button><button data-del="${esc(a.id)}">حذف</button></li>` : ''; }).join('') || '<li>مفيش مواعيد.</li>';
 const details = (type, r) => '<dl>' + FORMS[type][1].filter(([k]) => r[k]).map(([k, label]) => `<dt>${label}</dt><dd>${esc(r[k])}</dd>`).join('') + '</dl>';
 
+const tile = (icon, label, value) => `<i>${icon}</i><b>${value ?? ''}</b><span>${label}</span>`;
+const go = (href, icon, label, value) => link(href, tile(icon, label, value), 'tile');
+const stat = (icon, label, value) => `<div class="tile">${tile(icon, label, value)}</div>`;
+// متأخر في المتابعة: عنده نظام ومفيش متابعة أو نظام جديد من أسبوعين
+function late() {
+  const limit = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
+  return all('p').filter(p => p.state === 'تحت العلاج' && of('n', p.id).length && ![...of('n', p.id), ...of('w', p.id)].some(x => x.date >= limit));
+}
 const PAGES = {
-  home: () => `<dl class="welcome"><div class="hearts"><i>♥</i><i>♥</i><i class="beat">❤️</i><i>♥</i><i>♥</i></div><dd>${esc(config().welcome)}</dd><dt>${esc(config().sub)}</dt></dl><h2>النهارده</h2><ul>${apptList(all('a').filter(a => a.date === today()))}</ul>
-    <dl><dt>المرضى</dt><dd>${all('p').length} (تحت العلاج: ${all('p').filter(p => p.state === 'تحت العلاج').length})</dd><dt>متابعات الوزن الشهر ده</dt><dd>${all('w').filter(s => s.date.startsWith(today().slice(0, 7))).length}</dd><dt>جلسات الشهر</dt><dd>${all('s').filter(s => s.date.startsWith(today().slice(0, 7))).length}</dd>
-    <dt>تحصيل الشهر</dt><dd>${all('s').filter(s => s.date.startsWith(today().slice(0, 7))).reduce((n, s) => n + (Number(s.paid) || 0), 0)} ج.م</dd></dl>${link('#form/p', '+ مريض جديد', 'item main')}`,
+  late: () => `<h2>محتاجين متابعة</h2>${late().map(pLink).join('') || '<p>كله متابع.</p>'}`,
+  plans: () => `<h2>الأنظمة الغذائية</h2>${all('n').sort((a, b) => b.date.localeCompare(a.date)).map(n => { const p = patient(n.pid); return p ? link('#file/' + encodeURIComponent(p.id), `<b>${esc(p.name)}</b> <small>${esc(n.date)} ${n.kcal ? esc(n.kcal) + ' سعر' : ''}</small>`) : ''; }).join('') || '<p>مفيش أنظمة لسه.</p>'}`,
+  calc: () => `<h2>حاسبة السعرات</h2><form id="cf">${FORMS.p[1].filter(f => ['age','gender','weight','height','activity','aim'].includes(f[0])).map(([k, label, kind]) => `<label>${label}${Array.isArray(kind) ? `<select name="${k}">${kind.map(o => `<option>${o}</option>`).join('')}</select>` : `<input name="${k}" type="number" step="any" min="1" required>`}</label>`).join('')}<button>احسبي</button></form><div id="result"></div>`,
+  home: () => {
+    const month = today().slice(0, 7);
+    return `<dl class="welcome"><div class="hearts"><i>♥</i><i>♥</i><i class="beat">❤️</i><i>♥</i><i>♥</i></div><dd>${esc(config().welcome)}</dd><dt>${esc(config().sub)}</dt></dl>
+    <div class="grid">${go('#form/p', '➕', 'مريض جديد')}${go('#patients', '👥', 'المرضى', all('p').length)}${go('#plans', '🥗', 'الأنظمة الغذائية', all('n').length)}${go('#calc', '🔥', 'حاسبة السعرات')}
+    ${go('#appts', '📅', 'مواعيد النهارده', all('a').filter(a => a.date === today()).length)}${go('#late', '⏰', 'محتاجين متابعة', late().length)}
+    ${stat('⚖️', 'متابعات الشهر', all('w').filter(w => w.date.startsWith(month)).length)}${stat('💰', 'تحصيل الجلسات (ج.م)', all('s').filter(x => x.date.startsWith(month)).reduce((n, x) => n + (Number(x.paid) || 0), 0))}</div>
+    <h2>مواعيد النهارده</h2><ul>${apptList(all('a').filter(a => a.date === today()))}</ul>`;
+  },
   patients: () => `<input id="q" type="search" placeholder="ابحثي بالاسم أو الموبايل أو التشخيص"><div id="found"></div>${link('#form/p', '+ مريض جديد', 'item main')}`,
   appts: () => `<h2>المواعيد الجاية</h2><ul>${apptList(all('a').filter(a => a.date >= today()))}</ul><p>لإضافة موعد افتحي ملف المريض.</p>`,
   file: id => {
@@ -109,8 +124,8 @@ const PAGES = {
       return `<label>${label}${input}</label>`;
     }).join('')) + '<button>حفظ</button></form>';
   },
-  more: () => [['form/c/config','الاسم وعبارة الترحيب'],['themes','الشكل'],['security','الأمان'],['backup','النسخ الاحتياطي و Excel'],['server','المزامنة']].map(([h, t]) => link('#' + h, t)).join(''),
-  themes: () => `<h2>الشكل</h2><select id="theme">${[['gold','أسود وذهبي'],['green','أخضر'],['navy','كحلي'],['light','أبيض فاتح']].map(([v, t]) => `<option value="${v}"${v === document.documentElement.dataset.theme ? ' selected' : ''}>${t}</option>`).join('')}</select>`,
+  more: () => '<div class="grid">' + [['form/c/config','✏️ الاسم والترحيب'],['themes','الشكل'],['security','الأمان'],['backup','النسخ الاحتياطي و Excel'],['server','المزامنة']].map(([h, t]) => go('#' + h, t.split(' ')[0].length < 3 ? t.split(' ')[0] : ({ themes: '🎨', security: '🔒', backup: '💾', server: '☁️' })[h], h.startsWith('form') ? t.slice(t.indexOf(' ') + 1) : t)).join('') + '</div>',
+  themes: () => `<h2>الشكل</h2><select id="theme">${[['brand','ألوان اللوجو'],['gold','أسود وذهبي'],['green','أخضر'],['navy','كحلي'],['light','أبيض فاتح']].map(([v, t]) => `<option value="${v}"${v === document.documentElement.dataset.theme ? ' selected' : ''}>${t}</option>`).join('')}</select>`,
   security: () => `<h2>الأمان</h2><label class="check">قفل التطبيق بالبصمة <input id="lock" type="checkbox"${window.Android && Android.lockEnabled() ? ' checked' : ''}></label>`,
   backup: () => '<h2>النسخ الاحتياطي</h2><button id="bk">تنزيل نسخة احتياطية</button><label>استرجاع من ملف <input id="rs" type="file" accept=".json"></label><button data-xl="">كل البيانات Excel</button>',
   server: () => `<h2>المزامنة</h2><input id="url" type="url" placeholder="https://..." value="${esc(S.url)}"><input id="key" type="password" placeholder="كلمة سر السيرفر" value="${esc(localStorage.getItem('serverKey'))}"><button id="link">حفظ وربط ومزامنة</button><button id="unlink">إيقاف المزامنة</button><p id="status"></p>`
@@ -124,7 +139,7 @@ function route() {
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.hash === '#' + (['home','patients','appts'].includes(page) ? page : page === 'file' ? 'patients' : 'more')));
   if (page === 'patients') search('');
   if (page === 'file') showImages();
-  document.querySelector('header p').textContent = `${config().name} — علاج طبيعي`;
+  document.querySelector('header p').textContent = `${config().name} — تغذية علاجية وعلاج طبيعي`;
 }
 function search(q) {
   const norm = s => String(s || '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase();
@@ -174,7 +189,9 @@ async function syncNow() {
 }
 
 document.addEventListener('submit', async e => {
-  e.preventDefault(); const f = e.target, { type, pid } = f.dataset, id = f.dataset.id || crypto.randomUUID?.() || Date.now() + '-' + Math.random().toString(36).slice(2);
+  e.preventDefault(); const f = e.target;
+  if (f.id === 'cf') { $('result').innerHTML = calc({ ...Object.fromEntries(new FormData(f)), id: '' }); return; }
+  const { type, pid } = f.dataset, id = f.dataset.id || crypto.randomUUID?.() || Date.now() + '-' + Math.random().toString(36).slice(2);
   S.records[id] = { ...Object.fromEntries(new FormData(f)), id, type, pid: pid || undefined, u: Date.now() };
   await commit(); location.replace(type === 'c' ? '#home' : '#file/' + encodeURIComponent(pid || id));
 });
@@ -199,7 +216,7 @@ document.addEventListener('click', async e => {
 function paint() {
   if (!window.Android) return;
   const css = getComputedStyle(document.documentElement), v = n => { const c = css.getPropertyValue(n).trim(); return c.length === 4 ? '#' + [...c.slice(1)].map(x => x + x).join('') : c; };
-  Android.paint(v('--head'), v('--bg'), v('--card'), v('--accent'), v('--onaccent'), document.documentElement.dataset.theme === 'light');
+  Android.paint(v('--head'), v('--bg'), v('--card'), v('--accent'), v('--onaccent'), ['light', 'brand'].includes(document.documentElement.dataset.theme));
 }
 window.lockState = on => { if ($('lock')) $('lock').checked = on; };
 document.addEventListener('input', e => { if (e.target.id === 'q') search(e.target.value); });
