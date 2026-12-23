@@ -42,3 +42,4 @@ header img{width:72px;height:72px;border-radius:18px}
 :root[data-theme=brand] header{border-bottom:3px solid #f24493}
 :root[data-theme=brand] .tile{box-shadow:0 2px 8px #3ba7aa22}
 :root[data-theme=brand] .tile:nth-child(3n+1){border-top-color:#3ba7aa}:root[data-theme=brand] .tile:nth-child(3n+2){border-top-color:#f24493}:root[data-theme=brand] .tile:nth-child(3n){border-top-color:#7bce28}
+:root[data-theme=emerald]{--bg:#0b1f19;--card:#12302a;--head:#0b1f19;--accent:#d4af37;--onaccent:#0b1f19;--num:#e3c15a}

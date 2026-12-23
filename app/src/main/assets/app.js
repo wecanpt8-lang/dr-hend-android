@@ -95,7 +95,7 @@ const PAGES = {
   home: () => {
     const month = today().slice(0, 7);
     return `<dl class="welcome"><div class="hearts"><i>♥</i><i>♥</i><i class="beat">❤️</i><i>♥</i><i>♥</i></div><dd>${esc(config().welcome)}</dd><dt>${esc(config().sub)}</dt></dl>
-    <div class="grid">${go('#form/p', '➕', 'مريض جديد')}${go('#patients', '👥', 'المرضى', all('p').length)}${go('#plans', '🥗', 'الأنظمة الغذائية', all('n').length)}${go('#calc', '🔥', 'حاسبة السعرات')}
+    <div class="grid">${go('#center', '🧠', 'مركز التغذية الذكي')}${go('#form/p', '➕', 'مريض جديد')}${go('#patients', '👥', 'المرضى', all('p').length)}${go('#plans', '🥗', 'الأنظمة الغذائية', all('n').length)}${go('#calc', '🔥', 'حاسبة السعرات')}
     ${go('#appts', '📅', 'مواعيد النهارده', all('a').filter(a => a.date === today()).length)}${go('#late', '⏰', 'محتاجين متابعة', late().length)}
     ${stat('⚖️', 'متابعات الشهر', all('w').filter(w => w.date.startsWith(month)).length)}${stat('💰', 'تحصيل الجلسات (ج.م)', all('s').filter(x => x.date.startsWith(month)).reduce((n, x) => n + (Number(x.paid) || 0), 0))}</div>
     <h2>مواعيد النهارده</h2><ul>${apptList(all('a').filter(a => a.date === today()))}</ul>`;
@@ -115,17 +115,17 @@ const PAGES = {
       <button data-xl="${esc(id)}">تقرير المريض Excel</button><button data-del="${esc(id)}">حذف المريض</button>`;
   },
   form: (type, id, pid) => {
-    const [title, fields] = FORMS[type] || FORMS.p, old = S.records[id], last = type === 'n' && !old ? of('n', pid)[0] : null,
+    const [title, fields] = FORMS[type] || FORMS.p, old = S.records[id] || (type === 'f' ? foods().find(x => x.id === id) : null), last = type === 'n' && !old ? of('n', pid)[0] : null,
       r = type === 'c' ? config() : old || { ...last, date: today() };
     return `<h2>${title}</h2><form id="f" data-type="${esc(type)}" data-id="${esc(id && id !== 'new' ? id : '')}" data-pid="${esc(pid)}">` + (list => type !== 'p' ? list(fields) : list(fields.filter(f => !PHYSIO.includes(f[0]))) + `<details><summary class="item">بيانات العلاج الطبيعي</summary>${list(fields.filter(f => PHYSIO.includes(f[0])))}</details>`)(part => part.map(([k, label, kind = 'text']) => {
       const v = esc(r[k]), req = k === 'name' || k === 'date' ? 'required' : '';
       const input = Array.isArray(kind) ? `<select name="${k}">${kind.map(o => `<option${o === r[k] ? ' selected' : ''}>${o}</option>`).join('')}</select>`
-        : kind === 'area' ? `<textarea name="${k}" rows="2">${v}</textarea>` : `<input name="${k}" type="${kind}" step="any" value="${v}" ${req}>`;
+        : kind === 'area' ? `<textarea name="${k}" rows="2">${v}</textarea>` : `<input name="${k}" type="${kind}" step="any" min="0" value="${v}" ${req}>`;
       return `<label>${label}${input}</label>`;
     }).join('')) + '<button>حفظ</button></form>';
   },
   more: () => '<div class="grid">' + [['form/c/config','✏️ الاسم والترحيب'],['themes','الشكل'],['security','الأمان'],['backup','النسخ الاحتياطي و Excel'],['server','المزامنة']].map(([h, t]) => go('#' + h, t.split(' ')[0].length < 3 ? t.split(' ')[0] : ({ themes: '🎨', security: '🔒', backup: '💾', server: '☁️' })[h], h.startsWith('form') ? t.slice(t.indexOf(' ') + 1) : t)).join('') + '</div>',
-  themes: () => `<h2>الشكل</h2><select id="theme">${[['brand','ألوان اللوجو'],['gold','أسود وذهبي'],['green','أخضر'],['navy','كحلي'],['light','أبيض فاتح']].map(([v, t]) => `<option value="${v}"${v === document.documentElement.dataset.theme ? ' selected' : ''}>${t}</option>`).join('')}</select>`,
+  themes: () => `<h2>الشكل</h2><select id="theme">${[['brand','ألوان اللوجو'],['emerald','أخضر داكن وذهبي'],['gold','أسود وذهبي'],['green','أخضر'],['navy','كحلي'],['light','أبيض فاتح']].map(([v, t]) => `<option value="${v}"${v === document.documentElement.dataset.theme ? ' selected' : ''}>${t}</option>`).join('')}</select>`,
   security: () => `<h2>الأمان</h2><label class="check">قفل التطبيق بالبصمة <input id="lock" type="checkbox"${window.Android && Android.lockEnabled() ? ' checked' : ''}></label>`,
   backup: () => '<h2>النسخ الاحتياطي</h2><button id="bk">تنزيل نسخة احتياطية</button><label>استرجاع من ملف <input id="rs" type="file" accept=".json"></label><button data-xl="">كل البيانات Excel</button>',
   server: () => `<h2>المزامنة</h2><input id="url" type="url" placeholder="https://..." value="${esc(S.url)}"><input id="key" type="password" placeholder="كلمة سر السيرفر" value="${esc(localStorage.getItem('serverKey'))}"><button id="link">حفظ وربط ومزامنة</button><button id="unlink">إيقاف المزامنة</button><p id="status"></p>`
@@ -139,6 +139,7 @@ function route() {
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.hash === '#' + (['home','patients','appts'].includes(page) ? page : page === 'file' ? 'patients' : 'more')));
   if (page === 'patients') search('');
   if (page === 'file') showImages();
+  window.afterRoute?.();
   document.querySelector('header p').textContent = `${config().name} — تغذية علاجية وعلاج طبيعي`;
 }
 function search(q) {
@@ -190,10 +191,11 @@ async function syncNow() {
 
 document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target;
+  if (f.id !== 'f' && f.id !== 'cf') return;
   if (f.id === 'cf') { $('result').innerHTML = calc({ ...Object.fromEntries(new FormData(f)), id: '' }); return; }
   const { type, pid } = f.dataset, id = f.dataset.id || crypto.randomUUID?.() || Date.now() + '-' + Math.random().toString(36).slice(2);
   S.records[id] = { ...Object.fromEntries(new FormData(f)), id, type, pid: pid || undefined, u: Date.now() };
-  await commit(); location.replace(type === 'c' ? '#home' : '#file/' + encodeURIComponent(pid || id));
+  await commit(); location.replace(type === 'f' ? '#foods' : type === 'c' ? '#home' : '#file/' + encodeURIComponent(pid || id));
 });
 document.addEventListener('click', async e => {
   const t = e.target, d = t.dataset;

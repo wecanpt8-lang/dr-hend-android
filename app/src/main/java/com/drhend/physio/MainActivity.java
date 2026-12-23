@@ -228,6 +228,23 @@ public class MainActivity extends AppCompatActivity {
         heldFile = null;
     }
 
+    private WebView printView;
+
+    // تقرير PDF عن طريق شاشة الطباعة في أندرويد
+    @JavascriptInterface public void printHtml(String name, String html) {
+        runOnUiThread(() -> {
+            if (locked) return;
+            printView = new WebView(this);
+            printView.setWebViewClient(new WebViewClient() {
+                @Override public void onPageFinished(WebView v, String url) {
+                    android.print.PrintManager m = (android.print.PrintManager) getSystemService(PRINT_SERVICE);
+                    m.print(name, v.createPrintDocumentAdapter(name), new android.print.PrintAttributes.Builder().build());
+                }
+            });
+            printView.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
+        });
+    }
+
     @JavascriptInterface public boolean lockEnabled() { return prefs.getBoolean("lock", false); }
 
     @JavascriptInterface public void setLock(boolean on) {
