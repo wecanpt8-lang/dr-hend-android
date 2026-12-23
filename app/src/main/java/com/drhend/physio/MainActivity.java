@@ -245,6 +245,37 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    @JavascriptInterface public String logo() {
+        try (java.io.InputStream in = getAssets().open("logo.png")) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+            return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+        } catch (java.io.IOException e) {
+            return "";
+        }
+    }
+
+    // أندرويد 10 وأحدث: الصورة بتتحفظ في المعرض. الأقدم: المستخدم يختار المكان
+    @JavascriptInterface public void saveImage(String name, String data) {
+        if (android.os.Build.VERSION.SDK_INT < 29) { save(name, data, "image/png"); return; }
+        android.content.ContentValues v = new android.content.ContentValues();
+        v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
+        v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "image/png");
+        v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/DrHend");
+        String msg = "تم حفظ الصورة في المعرض (DrHend)";
+        try {
+            Uri uri = getContentResolver().insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+            try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                out.write(Base64.decode(data, Base64.DEFAULT));
+            }
+        } catch (Exception e) {
+            msg = "الصورة متحفظتش";
+        }
+        final String text = msg;
+        runOnUiThread(() -> Toast.makeText(this, text, Toast.LENGTH_LONG).show());
+    }
+
     @JavascriptInterface public boolean lockEnabled() { return prefs.getBoolean("lock", false); }
 
     @JavascriptInterface public void setLock(boolean on) {

@@ -132,8 +132,51 @@ document.addEventListener('click', async e => {
     if (t.id === 'msave') { if (!name) return alert('اكتبي اسم الوجبة'); S.records[id] = { id, type: 'm', name, items, kcal, date: today(), u: Date.now() }; await commit(); route(); return; }
     const pid = $('mpatient').value, slot = $('mslot').value; if (!pid) return alert('ضيفي مريض الأول');
     const n = of('n', pid)[0] || { id, type: 'n', pid, date: today() };
-    S.records[n.id] = { ...n, [slot]: [n[slot], `${name ? name + ': ' : ''}${items} (${kcal} سعر)`].filter(Boolean).join('\n'), u: Date.now() };
+    S.records[n.id] = { ...n, ...Object.fromEntries(SECTIONS.map(([k]) => [k, options(n, k).join('\n\n')])), v: 2, [slot]: [...options(n, slot), `${name ? name + ': ' : ''}${items} (${kcal} سعر)`].join('\n\n'), u: Date.now() };
     await commit(); alert('اتضافت لنظام المريض');
   }
 });
 window.afterRoute = () => { if ($('foodList')) drawFoods(); if ($('mealList')) drawMeal(); };
+
+// صورة النظام الغذائي للإرسال للمريض
+async function planImage(planId) {
+  const n = S.records[planId], p = patient(n.pid), cf = config(), W = 1080, pad = 60;
+  const c = document.createElement('canvas'), x = c.getContext('2d'), lines = [];
+  const add = (text, size = 34, color = '#17393b', bold = false, gap = 10) => {
+    x.font = `${bold ? 'bold ' : ''}${size}px sans-serif`;
+    let line = '';
+    const push = () => { lines.push({ line, size, color, bold, h: size * 1.45 }); line = ''; };
+    for (const word of String(text).split(/\s+/).filter(Boolean)) {
+      if (line && x.measureText(line + ' ' + word).width > W - pad * 2) push();
+      line = line ? line + ' ' + word : word;
+    }
+    if (line) push();
+    if (lines.length) lines.at(-1).h += gap;
+  };
+  add(cf.name, 52, '#c9226f', true);
+  add([cf.clinic, cf.address, cf.cphone].filter(Boolean).join(' — '), 28, '#5f7c7e');
+  add(`النظام الغذائي: ${p.name}`, 44, '#17393b', true);
+  add(`${n.date}${n.kcal ? '  |  ' + n.kcal + ' سعر في اليوم' : ''}`, 34, '#2e8c90', true, 30);
+  for (const [k, label] of MEALS()) {
+    if (!n[k]) continue;
+    add(label.split(' (')[0], 42, '#2e8c90', true);
+    String(n[k]).split('\n').filter(t => t.trim()).forEach((t, i, all) => add(all.length > 1 && k !== 'tips' ? `اختيار ${i + 1}: ${t}` : t));
+    if (lines.length) lines.at(-1).h += 24;
+  }
+  let logo = null;
+  if (window.Android) { logo = new Image(); logo.src = 'data:image/png;base64,' + Android.logo(); await logo.decode().catch(() => logo = null); }
+  const top = logo ? 260 : 60;
+  c.width = W; c.height = Math.ceil(lines.reduce((s, l) => s + l.h, top + 60));
+  if (c.height > 12000) return alert('النظام طويل جدًا على صورة واحدة، قسميه لنظامين');
+  x.fillStyle = '#ffffff'; x.fillRect(0, 0, W, c.height);
+  x.fillStyle = '#f24493'; x.fillRect(0, 0, W, 16); x.fillStyle = '#3ba7aa'; x.fillRect(0, c.height - 16, W, 16);
+  if (logo) x.drawImage(logo, (W - 200) / 2, 40, 200, 200);
+  x.direction = 'rtl'; x.textAlign = 'right'; x.textBaseline = 'top';
+  let y = top;
+  for (const l of lines) { x.font = `${l.bold ? 'bold ' : ''}${l.size}px sans-serif`; x.fillStyle = l.color; x.fillText(l.line, W - pad, y); y += l.h; }
+  const name = `diet-${p.name}-${n.date}.png`.replace(/[\\/:*?"<>|]/g, '-'), data = c.toDataURL('image/png').split(',')[1];
+  if (window.Android) Android.saveImage(name, data); else save(name, data, 'image/png');
+}
+const cardWithPdf = planCard;
+planCard = (n, p, phone) => cardWithPdf(n, p, phone) + `<button data-pic="${esc(n.id)}">حفظ النظام كصورة</button>`;
+document.addEventListener('click', e => { if (e.target.dataset.pic) planImage(e.target.dataset.pic).catch(() => alert('الصورة متحفظتش')); });
