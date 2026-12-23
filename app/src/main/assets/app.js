@@ -6,7 +6,10 @@ const FORMS = {
   c: ['الاسم وعبارة الترحيب', [['name','اسم الدكتورة'],['welcome','عبارة الترحيب','area'],['sub','السطر التاني','area']]],
   p: ['مريض', [['name','اسم المريض'],['phone','الموبايل','tel'],['age','السن','number'],['gender','النوع',['أنثى','ذكر']],['job','الوظيفة'],['address','العنوان'],['doctor','الطبيب المحوِّل'],
     ['alert','تحذيرات وموانع','area'],['diagnosis','التشخيص','area'],['complaint','الشكوى الرئيسية','area'],['history','التاريخ المرضي والعمليات','area'],['meds','الأدوية','area'],['pain','درجة الألم (0-10)','number'],
-    ['rom','المدى الحركي','area'],['mmt','قوة العضلات (0-5)','area'],['tests','الاختبارات الخاصة والقوام والمشي','area'],['goals','أهداف العلاج','area'],['plan','خطة العلاج','area'],['total','عدد الجلسات المقررة','number'],['state','حالة المريض',['تحت العلاج','انتهى العلاج','متوقف']]]],
+    ['rom','المدى الحركي','area'],['mmt','قوة العضلات (0-5)','area'],['tests','الاختبارات الخاصة والقوام والمشي','area'],['goals','أهداف العلاج','area'],['plan','خطة العلاج','area'],['total','عدد الجلسات المقررة','number'],['state','حالة المريض',['تحت العلاج','انتهى العلاج','متوقف']],
+    ['weight','الوزن (كجم)','number'],['height','الطول (سم)','number'],['activity','النشاط',['قليل','خفيف','متوسط','عالي']],['aim','الهدف',['تخسيس','تثبيت','زيادة وزن']],['allergy','حساسية وممنوعات','area'],['likes','أكلات يحبها أو يرفضها','area']]],
+  n: ['نظام غذائي', [['date','التاريخ','date'],['kcal','السعرات المستهدفة','number'],['m1','الفطار (كل بديل في سطر)','area'],['m2','سناك 1','area'],['m3','الغداء','area'],['m4','سناك 2','area'],['m5','العشاء','area'],['tips','المية والتعليمات','area']]],
+  w: ['متابعة وزن', [['date','التاريخ','date'],['weight','الوزن','number'],['waist','الوسط (سم)','number'],['fat','نسبة الدهون %','number'],['note','ملاحظات','area']]],
   s: ['جلسة', [['date','التاريخ','date'],['before','الألم قبل (0-10)','number'],['after','الألم بعد (0-10)','number'],['subjective','كلام المريض (S)','area'],['objective','الفحص والقياسات (O)','area'],['assessment','التقييم (A)','area'],['treatment','العلاج المستخدم (P)','area'],['home','تمارين البيت','area'],['paid','المدفوع','number']]],
   a: ['موعد', [['date','التاريخ','date'],['time','الساعة','time'],['note','ملاحظة']]]
 };
@@ -16,6 +19,57 @@ const config = () => ({ ...DEFAULTS, ...S.records.config });
 const all = type => Object.values(S.records).filter(r => r.type === type && !r.del);
 const sessions = pid => all('s').filter(s => s.pid === pid).sort((a, b) => b.date.localeCompare(a.date));
 const patient = id => all('p').find(p => p.id === id);
+
+const PHYSIO = ['doctor','complaint','pain','rom','mmt','tests','goals','plan','total'];
+const of = (type, pid) => all(type).filter(x => x.pid === pid).sort((a, b) => b.date.localeCompare(a.date) || b.u - a.u);
+// معادلة Mifflin-St Jeor للبالغين
+function calc(p) {
+  const w = Number(of('w', p.id)[0]?.weight || p.weight), h = Number(p.height), age = Number(p.age), male = p.gender === 'ذكر';
+  if (!w || !h || !age) return '<p>اكتبي الوزن والطول والسن لحساب السعرات.</p>';
+  const bmi = w / (h / 100) ** 2;
+  if (age < 18) return '<p class="warn">أقل من 18 سنة: معادلة البالغين مش مناسبة، استخدمي منحنيات النمو.</p>';
+  const bmr = 10 * w + 6.25 * h - 5 * age + (male ? 5 : -161);
+  const tdee = bmr * ({ 'قليل': 1.2, 'خفيف': 1.375, 'متوسط': 1.55, 'عالي': 1.725 }[p.activity] || 1.2);
+  const goal = Math.max(male ? 1500 : 1200, tdee + ({ 'تخسيس': -500, 'زيادة وزن': 300 }[p.aim] || 0)), r = Math.round;
+  return `<dl><dt>مؤشر كتلة الجسم</dt><dd>${bmi.toFixed(1)} (${bmi < 18.5 ? 'نحافة' : bmi < 25 ? 'طبيعي' : bmi < 30 ? 'وزن زائد' : 'سمنة'})</dd>
+    <dt>الحرق الأساسي / اليومي</dt><dd>${r(bmr)} / ${r(tdee)} سعر</dd><dt>السعرات المقترحة</dt><dd><b>${r(goal)} سعر</b></dd>
+    <dt>بروتين / كارب / دهون (25/45/30%)</dt><dd>${r(goal * .25 / 4)} / ${r(goal * .45 / 4)} / ${r(goal * .3 / 9)} جم</dd><dt>مية تقريبًا</dt><dd>${(w * .033).toFixed(1)} لتر</dd>
+    <dt>تقدير مبدئي: راجعيه حسب الحالة، خصوصًا الحمل والرضاعة والكلى والسكر.</dt></dl>`;
+}
+const MEALS = () => FORMS.n[1].slice(2);
+function planText(n) { return MEALS().filter(([k]) => n[k]).map(([k, label]) => `*${label.split(' (')[0]}*\n` + String(n[k]).split('\n').filter(Boolean).map((x, i) => `${i + 1}) ${x}`).join('\n')).join('\n\n'); }
+function planCard(n, p, phone) {
+  const i = encodeURIComponent(n.id), pid = encodeURIComponent(p.id);
+  return `<dl><dt>${esc(n.date)}${n.kcal ? ' — ' + esc(n.kcal) + ' سعر' : ''}</dt><dd>${esc(planText(n).replaceAll('*', ''))}</dd></dl><div class="imgs" data-plan="${esc(n.id)}"></div>
+    <label class="item">+ صورة الوجبات<input type="file" accept="image/*" data-img="${esc(n.id)}" hidden></label>${link(`#form/n/${i}/${pid}`, 'تعديل النظام')}
+    ${phone ? link(`https://wa.me/${phone}?text=${encodeURIComponent(planText(n))}`, 'إرسال النظام واتساب') : ''}<button data-del="${esc(n.id)}">حذف النظام</button>`;
+}
+// الصور بتتحفظ على الموبايل بس (مش بتترفع للسيرفر)
+const range = prefix => IDBKeyRange.bound(prefix, prefix + '\uffff');
+const imgKeys = prefix => idb('readonly', o => o.getAllKeys(range(prefix)));
+const getKey = k => idb('readonly', o => o.get(k));
+const delImages = id => idb('readwrite', o => o.delete(range(`img:${id}:`)));
+async function showImages() {
+  for (const box of document.querySelectorAll('.imgs')) for (const k of await imgKeys(`img:${box.dataset.plan}:`)) {
+    const img = new Image(); img.src = await getKey(k); img.onclick = () => img.classList.toggle('big');
+    const del = document.createElement('button'); del.textContent = 'حذف الصورة';
+    del.onclick = async () => { if (confirm('تمسحي الصورة؟')) { await idb('readwrite', o => o.delete(k)); route(); } };
+    box.append(img, del);
+  }
+}
+async function addImage(planId, file) {
+  const bmp = await createImageBitmap(file), k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = bmp.width * k; c.height = bmp.height * k;
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  await idb('readwrite', o => o.put(c.toDataURL('image/jpeg', .82), `img:${planId}:${Date.now()}`));
+  route();
+}
+async function backup() {
+  const images = {}; for (const k of await imgKeys('img:')) images[k] = await getKey(k);
+  const reader = new FileReader();
+  reader.onload = () => save(`drhend-backup-${today()}.json`, reader.result.split(',')[1], 'application/json');
+  reader.readAsDataURL(new Blob([JSON.stringify({ records: S.records, images })]));
+}
 
 const DB = new Promise((ok, no) => { const r = indexedDB.open('drhend', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const idb = async (mode, fn) => { const db = await DB; return new Promise((ok, no) => { const t = db.transaction('kv', mode), r = fn(t.objectStore('kv')); t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => no(t.error); }); };
@@ -28,29 +82,32 @@ const apptList = list => list.sort((a, b) => (a.date + a.time).localeCompare(b.d
 const details = (type, r) => '<dl>' + FORMS[type][1].filter(([k]) => r[k]).map(([k, label]) => `<dt>${label}</dt><dd>${esc(r[k])}</dd>`).join('') + '</dl>';
 
 const PAGES = {
-  home: () => `<dl class="welcome"><dd>${esc(config().welcome)}</dd><dt>${esc(config().sub)}</dt></dl><h2>النهارده</h2><ul>${apptList(all('a').filter(a => a.date === today()))}</ul>
-    <dl><dt>المرضى</dt><dd>${all('p').length} (تحت العلاج: ${all('p').filter(p => p.state === 'تحت العلاج').length})</dd><dt>جلسات الشهر</dt><dd>${all('s').filter(s => s.date.startsWith(today().slice(0, 7))).length}</dd>
+  home: () => `<dl class="welcome"><div class="hearts"><i>♥</i><i>♥</i><i class="beat">❤️</i><i>♥</i><i>♥</i></div><dd>${esc(config().welcome)}</dd><dt>${esc(config().sub)}</dt></dl><h2>النهارده</h2><ul>${apptList(all('a').filter(a => a.date === today()))}</ul>
+    <dl><dt>المرضى</dt><dd>${all('p').length} (تحت العلاج: ${all('p').filter(p => p.state === 'تحت العلاج').length})</dd><dt>متابعات الوزن الشهر ده</dt><dd>${all('w').filter(s => s.date.startsWith(today().slice(0, 7))).length}</dd><dt>جلسات الشهر</dt><dd>${all('s').filter(s => s.date.startsWith(today().slice(0, 7))).length}</dd>
     <dt>تحصيل الشهر</dt><dd>${all('s').filter(s => s.date.startsWith(today().slice(0, 7))).reduce((n, s) => n + (Number(s.paid) || 0), 0)} ج.م</dd></dl>${link('#form/p', '+ مريض جديد', 'item main')}`,
   patients: () => `<input id="q" type="search" placeholder="ابحثي بالاسم أو الموبايل أو التشخيص"><div id="found"></div>${link('#form/p', '+ مريض جديد', 'item main')}`,
   appts: () => `<h2>المواعيد الجاية</h2><ul>${apptList(all('a').filter(a => a.date >= today()))}</ul><p>لإضافة موعد افتحي ملف المريض.</p>`,
   file: id => {
     const p = patient(id); if (!p) return '<p>الملف مش موجود.</p>';
     const ss = sessions(id), i = encodeURIComponent(id), phone = String(p.phone || '').replace(/[^\d+]/g, '');
-    return `<h2>${esc(p.name)}</h2>${p.alert ? `<dl class="warn"><dt>تحذير</dt><dd>${esc(p.alert)}</dd></dl>` : ''}
-      <p>الجلسات: ${ss.length}${p.total ? ' من ' + esc(p.total) : ''}${ss.length ? ` | الألم من ${esc(ss.at(-1).before)} إلى ${esc(ss[0].after)}` : ''}</p>
-      ${link(`#form/s/new/${i}`, '+ جلسة جديدة', 'item main')}${link(`#form/a/new/${i}`, '+ موعد')}${link(`#form/p/${i}`, 'تعديل البيانات')}
-      ${phone ? link('tel:' + phone, 'اتصال') + link('https://wa.me/' + phone.replace(/^0/, '20').replace('+', ''), 'واتساب') : ''}
-      ${details('p', p)}<h2>الجلسات</h2>${ss.map(s => details('s', s) + link(`#form/s/${encodeURIComponent(s.id)}/${i}`, 'تعديل الجلسة')).join('')}
+    const wa = phone.replace(/^0/, '20').replace('+', ''), ws = of('w', id);
+    return `<h2>${esc(p.name)}</h2>${p.alert || p.allergy ? `<dl class="warn"><dt>تحذير وحساسية</dt><dd>${esc([p.alert, p.allergy].filter(Boolean).join('\n'))}</dd></dl>` : ''}
+      ${phone ? link('tel:' + phone, 'اتصال') + link('https://wa.me/' + wa, 'واتساب') : ''}${link(`#form/p/${i}`, 'تعديل البيانات')}${link(`#form/a/new/${i}`, '+ موعد')}
+      <h2>التغذية العلاجية</h2>${calc(p)}${link(`#form/n/new/${i}`, '+ نظام غذائي جديد', 'item main')}${of('n', id).map(n => planCard(n, p, phone && wa)).join('')}
+      <h2>متابعة الوزن</h2>${link(`#form/w/new/${i}`, '+ متابعة')}${ws.length ? `<p>التغير: ${(ws[0].weight - (p.weight || ws.at(-1).weight)).toFixed(1)} كجم</p>` : ''}${ws.map(w => details('w', w) + link(`#form/w/${encodeURIComponent(w.id)}/${i}`, 'تعديل')).join('')}
+      <details><summary class="item">العلاج الطبيعي (${ss.length}${p.total ? ' من ' + esc(p.total) : ''} جلسة)</summary>${link(`#form/s/new/${i}`, '+ جلسة جديدة', 'item main')}${ss.map(x => details('s', x) + link(`#form/s/${encodeURIComponent(x.id)}/${i}`, 'تعديل الجلسة')).join('')}</details>
+      <details><summary class="item">كل البيانات</summary>${details('p', p)}</details>
       <button data-xl="${esc(id)}">تقرير المريض Excel</button><button data-del="${esc(id)}">حذف المريض</button>`;
   },
   form: (type, id, pid) => {
-    const [title, fields] = FORMS[type] || FORMS.p, r = type === 'c' ? config() : S.records[id] || { date: today() };
-    return `<h2>${title}</h2><form id="f" data-type="${esc(type)}" data-id="${esc(id && id !== 'new' ? id : '')}" data-pid="${esc(pid)}">` + fields.map(([k, label, kind = 'text']) => {
+    const [title, fields] = FORMS[type] || FORMS.p, old = S.records[id], last = type === 'n' && !old ? of('n', pid)[0] : null,
+      r = type === 'c' ? config() : old || { ...last, date: today() };
+    return `<h2>${title}</h2><form id="f" data-type="${esc(type)}" data-id="${esc(id && id !== 'new' ? id : '')}" data-pid="${esc(pid)}">` + (list => type !== 'p' ? list(fields) : list(fields.filter(f => !PHYSIO.includes(f[0]))) + `<details><summary class="item">بيانات العلاج الطبيعي</summary>${list(fields.filter(f => PHYSIO.includes(f[0])))}</details>`)(part => part.map(([k, label, kind = 'text']) => {
       const v = esc(r[k]), req = k === 'name' || k === 'date' ? 'required' : '';
       const input = Array.isArray(kind) ? `<select name="${k}">${kind.map(o => `<option${o === r[k] ? ' selected' : ''}>${o}</option>`).join('')}</select>`
-        : kind === 'area' ? `<textarea name="${k}" rows="2">${v}</textarea>` : `<input name="${k}" type="${kind}" value="${v}" ${req}>`;
+        : kind === 'area' ? `<textarea name="${k}" rows="2">${v}</textarea>` : `<input name="${k}" type="${kind}" step="any" value="${v}" ${req}>`;
       return `<label>${label}${input}</label>`;
-    }).join('') + '<button>حفظ</button></form>';
+    }).join('')) + '<button>حفظ</button></form>';
   },
   more: () => [['form/c/config','الاسم وعبارة الترحيب'],['themes','الشكل'],['security','الأمان'],['backup','النسخ الاحتياطي و Excel'],['server','المزامنة']].map(([h, t]) => link('#' + h, t)).join(''),
   themes: () => `<h2>الشكل</h2><select id="theme">${[['gold','أسود وذهبي'],['green','أخضر'],['navy','كحلي'],['light','أبيض فاتح']].map(([v, t]) => `<option value="${v}"${v === document.documentElement.dataset.theme ? ' selected' : ''}>${t}</option>`).join('')}</select>`,
@@ -66,6 +123,7 @@ function route() {
   document.querySelector('header').hidden = page !== 'home';
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.hash === '#' + (['home','patients','appts'].includes(page) ? page : page === 'file' ? 'patients' : 'more')));
   if (page === 'patients') search('');
+  if (page === 'file') showImages();
   document.querySelector('header p').textContent = `${config().name} — علاج طبيعي`;
 }
 function search(q) {
@@ -83,7 +141,7 @@ function excel(pid) {
   const wb = XLSX.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] };
   const ps = all('p').filter(p => !pid || p.id === pid);
   const sheet = (title, type, list) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['المريض', ...FORMS[type][1].map(f => f[1])], ...list.map(r => [patient(r.pid || r.id)?.name, ...FORMS[type][1].map(f => r[f[0]] || '')])]), title);
-  sheet('المرضى', 'p', ps); sheet('الجلسات', 's', all('s').filter(s => ps.some(p => p.id === s.pid)));
+  sheet('المرضى', 'p', ps); for (const [t, title] of [['n', 'الأنظمة'], ['w', 'المتابعة']]) sheet(title, t, all(t).filter(x => ps.some(p => p.id === x.pid))); sheet('الجلسات', 's', all('s').filter(s => ps.some(p => p.id === s.pid)));
   save(`drhend-${today()}.xlsx`, XLSX.write(wb, { type: 'base64', bookType: 'xlsx' }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 }
 
@@ -126,10 +184,11 @@ document.addEventListener('click', async e => {
   if ('xl' in d) excel(d.xl);
   if (d.del && confirm('تأكيد الحذف؟')) {
     const isPatient = S.records[d.del].type === 'p';
+    for (const r of Object.values(S.records)) if (r.type === 'n' && !r.del && (r.id === d.del || r.pid === d.del)) await delImages(r.id);
     if (isPatient) Object.values(S.records).filter(r => r.pid === d.del && !r.del).forEach(r => remove(r.id));
     remove(d.del); await commit(); isPatient ? location.replace('#patients') : route();
   }
-  if (t.id === 'bk') save(`drhend-backup-${today()}.json`, btoa(Array.from(new TextEncoder().encode(JSON.stringify({ records: S.records })), x => String.fromCharCode(x)).join('')), 'application/json');
+  if (t.id === 'bk') await backup();
   if (t.id === 'link') {
     const url = $('url').value.trim(), key = $('key').value;
     if (!url.startsWith('https://') || !key) return alert('اكتبي رابط https وكلمة السر');
@@ -148,9 +207,11 @@ document.addEventListener('change', async e => {
   const t = e.target;
   if (t.id === 'theme') { document.documentElement.dataset.theme = t.value; localStorage.setItem('theme', t.value); paint(); }
   if (t.id === 'lock') { const on = t.checked; t.checked = !on; window.Android ? Android.setLock(on) : alert('القفل في تطبيق أندرويد بس'); }
+  if (t.dataset.img && t.files[0]) addImage(t.dataset.img, t.files[0]).catch(() => alert('الصورة متحفظتش'));
   if (t.id === 'rs' && t.files[0]) try {
-    const list = Object.values(JSON.parse(await t.files[0].text()).records).filter(valid);
-    if (confirm(`استرجاع ${list.length} سجل؟`)) { merge(Object.fromEntries(list.map(r => [r.id, { ...r, u: Date.now() }]))); await commit(); alert('تم الاسترجاع'); }
+    const data = JSON.parse(await t.files[0].text()), list = Object.values(data.records).filter(valid);
+    if (confirm(`استرجاع ${list.length} سجل؟`)) { merge(Object.fromEntries(list.map(r => [r.id, { ...r, u: Date.now() }]))); for (const [k, v] of Object.entries(data.images || {})) if (k.startsWith('img:') && String(v).startsWith('data:image/')) await idb('readwrite', o => o.put(v, k));
+      await commit(); alert('تم الاسترجاع'); }
   } catch { alert('الملف مش نسخة صحيحة'); }
 });
 (async () => {
